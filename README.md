@@ -1,43 +1,38 @@
 # TV to LIRC Bridge
 
-Use a TV remote to control an IR device through `lircd`.
+Run this on a Raspberry Pi to translate TV volume and mute events into `lircd` IR commands.
 
-This app runs on a Raspberry Pi, listens to TV volume and mute events, and sends matching IR commands through `lircd`.
+The project is generic:
+- the IR output is handled by the core app
+- TV integrations are handled by plugins
+- LG webOS is included as the built-in plugin
 
 ## What it does
 
-- turns the amplifier on when the TV connects
-- turns the amplifier off when the TV disconnects
-- maps TV mute to amplifier mute
-- maps TV volume up/down to amplifier IR volume commands
-- stores plugin data locally so the TV only needs to be authorized once when needed
-- lets TV integrations be implemented as plugins
+- powers the IR device on when the TV connects
+- powers it off when the TV disconnects
+- maps TV mute to IR mute
+- maps TV volume up/down to IR volume commands
+- stores plugin data locally, for example TV pairing keys
 
-## Target setup
+## Requirements
 
 - Raspberry Pi
-- Raspberry Pi GPIO pin used for IR transmit
-- `lircd` configured for IR output
-- supported TV on the same network
-- amplifier controlled by IR
+- `lircd` configured for IR transmit on a Raspberry Pi GPIO pin
+- a TV supported by a plugin
+- an IR-controlled amplifier or receiver
 
-The built-in TV plugin is for LG webOS. The example IR config in this repository is for a Cambridge Audio 540R amplifier, but you can replace it with your own LIRC remote definition.
+Important: this project targets `lircd` `0.9.4c`.
 
-## Important note about `lircd`
-
-This project is intended for `lircd` `0.9.4c`.
-
-Newer Raspberry Pi OS and Debian releases usually ship `lirc` `0.10.x`, which may behave differently. If your setup depends on `0.9.4c`, the easiest path is:
-
+Newer Raspberry Pi OS and Debian releases usually ship `lirc` `0.10.x`, which may behave differently. If you need the old behavior, the simplest path is:
 - use a Stretch-era Raspberry Pi OS / Raspbian image
-- or build `lircd` `0.9.4c` manually on the Raspberry Pi
+- or build `lircd` `0.9.4c` manually
 
 ## Hardware
 
-Do not drive the IR LED directly from a Raspberry Pi GPIO pin. Use a transistor stage.
+Do not drive the IR LED directly from a GPIO pin. Use a transistor stage.
 
 Typical parts:
-
 - 1 x IR LED
 - 1 x NPN transistor such as `2N2222` or `BC547`
 - 1 x `1k` resistor for the transistor base
@@ -45,41 +40,37 @@ Typical parts:
 - jumper wires
 
 Typical wiring:
-
-1. Connect your chosen Raspberry Pi GPIO pin to the transistor base through the `1k` resistor.
+1. Connect the chosen GPIO pin to the transistor base through the `1k` resistor.
 2. Connect the transistor emitter to Raspberry Pi ground.
 3. Connect the transistor collector to the IR LED cathode.
 4. Connect the IR LED anode to `5V` through the LED resistor.
-5. Make sure the Raspberry Pi ground and the IR circuit ground are shared.
+5. Share ground between the Raspberry Pi and the IR circuit.
 
-This project does not require a specific GPIO number. Use any GPIO pin supported by your `lircd` transmit configuration.
+Any GPIO pin supported by your `lircd` transmit configuration is fine.
 
 ## Files
 
 - [`src/index.js`](src/index.js): app entrypoint
-- [`src/tv-plugins/lg.js`](src/tv-plugins/lg.js): built-in LG TV plugin
+- [`src/tv-plugins/lg.js`](src/tv-plugins/lg.js): built-in LG plugin
+- [`config/plugins/lg.example.json`](config/plugins/lg.example.json): example LG plugin config
 - [`config/lircd/ca540.lircd.conf`](config/lircd/ca540.lircd.conf): example IR commands
 - [`config/systemd/tv-to-lirc-bridge.service`](config/systemd/tv-to-lirc-bridge.service): example `systemd` service
-- [`.env.example`](.env.example): config template
+- [`.env.example`](.env.example): core config template
 
-## Quick setup
+## Quick start
 
 ### 1. Install `lircd`
 
-Install `lircd` `0.9.4c` and make sure `irsend` works.
+Install `lircd` `0.9.4c` and verify that `irsend` works.
 
-### 2. Configure IR transmit on Raspberry Pi
-
-Wire the IR transmitter to a Raspberry Pi GPIO pin and configure `lircd` to transmit on that pin.
-
-### 3. Install the remote definition
+### 2. Install the IR remote definition
 
 ```bash
 sudo cp config/lircd/ca540.lircd.conf /etc/lirc/lircd.conf.d/
 sudo systemctl restart lircd
 ```
 
-Test that IR transmit works:
+Test IR transmit:
 
 ```bash
 irsend SEND_ONCE CA540Rv2 AMP_ON
@@ -87,40 +78,55 @@ irsend SEND_ONCE CA540Rv2 VOL_UP
 irsend SEND_ONCE CA540Rv2 MUTE_ON
 ```
 
-If you use a different amplifier, replace the example config and set `LIRC_REMOTE_NAME` accordingly.
+If you use a different amplifier, replace the example config and set `LIRC_REMOTE_NAME` to match.
 
-### 4. Install the app
+### 3. Install the app
 
 ```bash
 git clone <your-repo-url> /opt/tv-to-lirc-bridge
 cd /opt/tv-to-lirc-bridge
 npm install
 cp .env.example .env
+mkdir -p config/plugins
+cp config/plugins/lg.example.json config/plugins/lg.json
 mkdir -p .data
 ```
 
-### 5. Edit `.env`
+### 4. Configure the core app
 
-Required values:
+Edit `.env`.
 
+Required:
 - `TV_PLUGIN`
 - `LIRC_REMOTE_NAME`
 
-Available values:
+Optional:
+- `TV_PLUGIN_CONFIG`
+- `MAX_EVENTS_PER_SEC`
+- `FLOOD_WINDOW_MS`
+- `FLOOD_COOLDOWN_MS`
+- `APP_DATA_DIR`
 
-- `TV_PLUGIN`: TV plugin to load, default `lg`. You can also point it to a local plugin file path.
-- `LG_TV_URL`: required by the built-in `lg` plugin, for example `wss://192.168.1.20:3001`
-- `LIRC_REMOTE_NAME`: remote name from your LIRC config
-- `MAX_EVENTS_PER_SEC`: flood protection threshold, default `15`
-- `FLOOD_WINDOW_MS`: flood protection window, default `1000`
-- `FLOOD_COOLDOWN_MS`: flood protection cooldown, default `2000`
-- `APP_DATA_DIR`: directory for plugin data such as pairing keys, default `.data`
+Recommended defaults:
+- `TV_PLUGIN=lg`
+- `TV_PLUGIN_CONFIG=config/plugins/lg.json`
+- `APP_DATA_DIR=.data`
 
-Simplest choice:
+Core settings belong in `.env`. Plugin-specific settings belong in `config/plugins/`.
 
-- leave `APP_DATA_DIR=.data`
+### 5. Configure the plugin
 
-That stores the pairing key inside the project folder.
+For the built-in LG plugin, edit:
+
+- `config/plugins/lg.json`
+
+Example:
+
+```json
+{
+  "url": "wss://192.168.1.20:3001"
+}
+```
 
 ### 6. Start the app
 
@@ -128,13 +134,11 @@ That stores the pairing key inside the project folder.
 npm start
 ```
 
-The first run should show an authorization prompt on the TV.
+On first run, the TV should ask you to authorize the app.
 
 ## TV plugins
 
-The IR side of the project is now separated from the TV side.
-
-The core app only reacts to normalized TV events such as:
+The core app only reacts to normalized TV events:
 
 - `connected`
 - `disconnected`
@@ -143,13 +147,20 @@ The core app only reacts to normalized TV events such as:
 - `prompt`
 - `error`
 
-The built-in plugin is:
-
+Built-in plugin:
 - `lg`
 
-If you want to support another TV, set `TV_PLUGIN` to a local file path and export a factory function that returns an `EventEmitter` with a `start()` method.
+To support another TV, set `TV_PLUGIN` to a local plugin file path.
 
-Your plugin should emit `tv-event` events shaped like these examples:
+Your plugin must export a factory function that returns an `EventEmitter` with a `start()` method:
+
+```js
+module.exports = function createPlugin({ appDataDir, pluginConfig, pluginConfigPath }) {
+  return plugin;
+};
+```
+
+Your plugin should emit `tv-event` events like these:
 
 ```js
 { type: 'connected' }
@@ -161,24 +172,16 @@ Your plugin should emit `tv-event` events shaped like these examples:
 { type: 'error', message: 'TV connection error', error }
 ```
 
-Plugin factory signature:
-
-```js
-module.exports = function createPlugin({ appDataDir, env }) {
-  return plugin;
-};
-```
-
-This lets you keep the IR logic unchanged and swap only the TV integration.
+Recommended convention:
+- keep core settings in `.env`
+- keep plugin settings in `config/plugins/<plugin>.json`
 
 ## Run as a service
 
-The repository includes an example service:
-
+Example service:
 - [`config/systemd/tv-to-lirc-bridge.service`](config/systemd/tv-to-lirc-bridge.service)
 
 Recommended deployment:
-
 - project directory: `/opt/tv-to-lirc-bridge`
 - service user: `pi`
 - app data directory: `.data`
@@ -193,15 +196,13 @@ sudo systemctl enable tv-to-lirc-bridge.service
 sudo systemctl start tv-to-lirc-bridge.service
 ```
 
-With the default configuration:
-
+With the default setup:
 - `WorkingDirectory=/opt/tv-to-lirc-bridge`
 - `ExecStart=/usr/bin/node /opt/tv-to-lirc-bridge/src/index.js`
 - `User=pi`
 - `APP_DATA_DIR=.data`
 
 plugin data will be stored in:
-
 - `/opt/tv-to-lirc-bridge/.data`
 
 The service user must be able to write there.
@@ -216,11 +217,11 @@ sudo systemctl restart tv-to-lirc-bridge.service
 
 ## Troubleshooting
 
-- If the TV keeps asking for authorization, delete the pairing key inside `APP_DATA_DIR` and restart the app.
+- If the TV keeps asking for authorization, delete the relevant pairing key inside `APP_DATA_DIR` and restart the app.
 - If the Raspberry Pi does not transmit IR, verify that `lircd` is using the same GPIO pin you wired.
-- If `irsend` does not work manually, fix `lircd` first before debugging the Node app.
-- If `irsend` works manually but not from the service, check that the service user can access the `lircd` socket and write to `APP_DATA_DIR`.
-- If your setup only works with `lircd` `0.9.4c`, do not expect the same behavior from `0.10.x`.
+- If `irsend` does not work manually, fix `lircd` first.
+- If `irsend` works manually but not from the service, check access to the `lircd` socket and write access to `APP_DATA_DIR`.
+- If your setup depends on `lircd` `0.9.4c`, do not expect the same behavior from `0.10.x`.
 
 ## License
 

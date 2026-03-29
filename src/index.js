@@ -8,6 +8,7 @@ const lircNode = require('./lib/load-module')(['lirc_node', './lirc_node/lib/lir
 
 const config = {
   tvPlugin: process.env.TV_PLUGIN || 'lg',
+  tvPluginConfigPath: process.env.TV_PLUGIN_CONFIG || null,
   lircRemoteName: process.env.LIRC_REMOTE_NAME,
   maxEventsPerSec: Number(process.env.MAX_EVENTS_PER_SEC || 15),
   floodWindowMs: Number(process.env.FLOOD_WINDOW_MS || 1000),
@@ -35,6 +36,38 @@ function loadTvPlugin(pluginName) {
   }
 
   return require(path.resolve(pluginName));
+}
+
+function resolvePluginConfigPath(pluginName) {
+  if (config.tvPluginConfigPath) {
+    return path.resolve(config.tvPluginConfigPath);
+  }
+
+  if (pluginName === 'lg') {
+    return path.resolve(process.cwd(), 'config/plugins/lg.json');
+  }
+
+  return null;
+}
+
+function loadPluginConfig(pluginName) {
+  const configPath = resolvePluginConfigPath(pluginName);
+
+  if (!configPath) {
+    return {
+      configPath: null,
+      values: {},
+    };
+  }
+
+  if (!fs.existsSync(configPath)) {
+    throw new Error(`Missing plugin config file: ${configPath}`);
+  }
+
+  return {
+    configPath,
+    values: JSON.parse(fs.readFileSync(configPath, 'utf8')),
+  };
 }
 
 function sendIrCommand(commandName) {
@@ -139,9 +172,11 @@ function main() {
   lircNode.init();
 
   const createPlugin = loadTvPlugin(config.tvPlugin);
+  const pluginConfig = loadPluginConfig(config.tvPlugin);
   const plugin = createPlugin({
     appDataDir: config.appDataDir,
-    env: process.env,
+    pluginConfig: pluginConfig.values,
+    pluginConfigPath: pluginConfig.configPath,
   });
 
   attachPlugin(plugin);

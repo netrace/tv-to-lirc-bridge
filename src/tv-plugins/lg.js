@@ -6,16 +6,18 @@ const loadModule = require('../lib/load-module');
 
 const createLgTvClient = loadModule(['lgtv2', './lgtv2/index.js']);
 
-module.exports = function createLgPlugin({ appDataDir, env }) {
-  if (!env.LG_TV_URL) {
-    throw new Error('Missing required environment variable for LG plugin: LG_TV_URL');
+module.exports = function createLgPlugin({ appDataDir, pluginConfig, pluginConfigPath }) {
+  if (!pluginConfig.url) {
+    throw new Error(
+      `Missing required "url" in LG plugin config${pluginConfigPath ? `: ${pluginConfigPath}` : ''}`
+    );
   }
 
   const plugin = new EventEmitter();
 
   plugin.start = function start() {
     const lgtv = createLgTvClient({
-      url: env.LG_TV_URL,
+      url: pluginConfig.url,
       keyFile: path.join(appDataDir, 'lgtv2-client-key'),
     });
 

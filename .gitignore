@@ -2,4 +2,6 @@ node_modules/
 .env
 .data/
 .DS_Store
+config/plugins/*.json
+!config/plugins/*.example.json
 npm-debug.log*
