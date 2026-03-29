@@ -1,0 +1,17 @@
+[Unit]
+Description=LG TV to LIRC Hi-Fi Bridge
+After=network-online.target lircd.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/lg-tv-lircd-bridge
+ExecStart=/usr/bin/node /opt/lg-tv-lircd-bridge/hifi.js
+Restart=always
+RestartSec=5
+User=pi
+Environment=PATH=/usr/bin:/usr/local/bin
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
