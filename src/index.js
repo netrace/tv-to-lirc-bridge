@@ -21,8 +21,8 @@ const lircNode = loadModule(['lirc_node', './lirc_node/lib/lirc_node.js']);
 const createLgTvClient = loadModule(['lgtv2', './lgtv2/index.js']);
 
 const config = {
-  tvWebSocketUrl: process.env.LG_TV_URL || 'wss://192.168.178.76:3001',
-  lircRemoteName: process.env.LIRC_REMOTE_NAME || 'CA540Rv2',
+  tvWebSocketUrl: process.env.LG_TV_URL,
+  lircRemoteName: process.env.LIRC_REMOTE_NAME,
   maxEventsPerSec: Number(process.env.MAX_EVENTS_PER_SEC || 15),
   floodWindowMs: Number(process.env.FLOOD_WINDOW_MS || 1000),
   floodCooldownMs: Number(process.env.FLOOD_COOLDOWN_MS || 2000),
@@ -105,6 +105,14 @@ function handleVolumeUpdate(volumeStatus) {
 }
 
 function main() {
+  if (!config.tvWebSocketUrl) {
+    throw new Error('Missing required environment variable: LG_TV_URL');
+  }
+
+  if (!config.lircRemoteName) {
+    throw new Error('Missing required environment variable: LIRC_REMOTE_NAME');
+  }
+
   lircNode.init();
 
   fs.mkdirSync(config.appDataDir, { recursive: true });

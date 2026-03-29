@@ -136,12 +136,16 @@ cp .env.example .env
 
 Then edit these values:
 
-- `LG_TV_URL`: LG TV secure WebSocket endpoint, for example `wss://192.168.1.20:3001`
-- `LIRC_REMOTE_NAME`: remote name defined in the LIRC config, default `CA540Rv2`
+- `LG_TV_URL`: required, LG TV secure WebSocket endpoint, for example `wss://192.168.1.20:3001`
+- `LIRC_REMOTE_NAME`: required, remote name defined in the LIRC config
 - `MAX_EVENTS_PER_SEC`: flood protection threshold
 - `FLOOD_WINDOW_MS`: flood protection time window
 - `FLOOD_COOLDOWN_MS`: cooldown after flood detection
 - `APP_DATA_DIR`: directory used to store the LG pairing key, default `.data`
+
+For the easiest setup, leave `APP_DATA_DIR=.data`.
+
+When you run the app with `systemd`, `.data` will be created inside the project `WorkingDirectory`, and the service user must be able to write there.
 
 ### 8. Start the bridge
 
@@ -181,7 +185,17 @@ git clone <your-repo-url> /opt/lg-tv-lircd-bridge
 cd /opt/lg-tv-lircd-bridge
 npm install
 cp .env.example .env
+mkdir -p .data
+chown -R pi:pi /opt/lg-tv-lircd-bridge
 ```
+
+This is the simplest approach:
+
+- keep `APP_DATA_DIR=.data`
+- keep `WorkingDirectory=/opt/lg-tv-lircd-bridge`
+- run the service as `User=pi`
+
+With this setup, the LG pairing key will be stored in `/opt/lg-tv-lircd-bridge/.data`, and no extra path configuration is needed.
 
 Useful commands for service management:
 
