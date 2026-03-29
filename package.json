@@ -1,0 +1,24 @@
+{
+  "name": "lg-tv-lircd-bridge",
+  "version": "1.0.0",
+  "description": "Bridge LG webOS volume and mute events to LIRC infrared commands for a Hi-Fi amplifier.",
+  "main": "hifi.js",
+  "scripts": {
+    "start": "node hifi.js"
+  },
+  "keywords": [
+    "lirc",
+    "lircd",
+    "lg",
+    "webos",
+    "infrared",
+    "amplifier",
+    "home-theater"
+  ],
+  "author": "",
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "lgtv2": "^1.6.3",
+    "lirc_node": "^0.0.4"
+  }
+}
