@@ -38,7 +38,6 @@ Mapped commands:
 ## Repository layout
 
 - [`src/index.js`](src/index.js): main application logic
-- [`hifi.js`](hifi.js): compatibility entrypoint
 - [`config/lircd/ca540.lircd.conf`](config/lircd/ca540.lircd.conf): example LIRC remote definition for Cambridge Audio 540R
 - [`config/systemd/retrohifi.service`](config/systemd/retrohifi.service): example `systemd` service
 - [`.env.example`](.env.example): runtime configuration template
@@ -170,7 +169,7 @@ sudo systemctl start retrohifi.service
 Before enabling it, review these values inside the service file:
 
 - `WorkingDirectory`: the absolute path of the project directory, for example `/opt/lg-tv-lircd-bridge`
-- `ExecStart`: the absolute path to `node` and `hifi.js`
+- `ExecStart`: the absolute path to `node` and `src/index.js`
 - `User`: the Linux user that should run the bridge
 
 A typical Raspberry Pi deployment looks like this:

@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/lg-tv-lircd-bridge
-ExecStart=/usr/bin/node /opt/lg-tv-lircd-bridge/hifi.js
+ExecStart=/usr/bin/node /opt/lg-tv-lircd-bridge/src/index.js
 Restart=always
 RestartSec=5
 User=pi
