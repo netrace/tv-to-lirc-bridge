@@ -1,12 +1,12 @@
 [Unit]
-Description=LG TV to LIRC Hi-Fi Bridge
+Description=TV to LIRC Bridge
 After=network-online.target lircd.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/lg-tv-lircd-bridge
-ExecStart=/usr/bin/node /opt/lg-tv-lircd-bridge/src/index.js
+WorkingDirectory=/opt/tv-to-lirc-bridge
+ExecStart=/usr/bin/node /opt/tv-to-lirc-bridge/src/index.js
 Restart=always
 RestartSec=5
 User=pi

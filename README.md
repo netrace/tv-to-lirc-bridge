@@ -1,8 +1,8 @@
-# LG TV to LIRC Hi-Fi Bridge
+# TV to LIRC Bridge
 
-Use an LG webOS TV remote to control a Hi-Fi amplifier over infrared.
+Use a TV remote to control an IR device through `lircd`.
 
-This app runs on a Raspberry Pi, listens to LG TV volume and mute events, and sends matching IR commands through `lircd`.
+This app runs on a Raspberry Pi, listens to TV volume and mute events, and sends matching IR commands through `lircd`.
 
 ## What it does
 
@@ -10,17 +10,18 @@ This app runs on a Raspberry Pi, listens to LG TV volume and mute events, and se
 - turns the amplifier off when the TV disconnects
 - maps TV mute to amplifier mute
 - maps TV volume up/down to amplifier IR volume commands
-- stores the LG pairing key locally so the TV only needs to be authorized once
+- stores plugin data locally so the TV only needs to be authorized once when needed
+- lets TV integrations be implemented as plugins
 
 ## Target setup
 
 - Raspberry Pi
 - Raspberry Pi GPIO pin used for IR transmit
 - `lircd` configured for IR output
-- LG webOS TV on the same network
+- supported TV on the same network
 - amplifier controlled by IR
 
-The example IR config in this repository is for a Cambridge Audio 540R, but you can replace it with your own LIRC remote definition.
+The built-in TV plugin is for LG webOS. The example IR config in this repository is for a Cambridge Audio 540R amplifier, but you can replace it with your own LIRC remote definition.
 
 ## Important note about `lircd`
 
@@ -56,8 +57,9 @@ This project does not require a specific GPIO number. Use any GPIO pin supported
 ## Files
 
 - [`src/index.js`](src/index.js): app entrypoint
+- [`src/tv-plugins/lg.js`](src/tv-plugins/lg.js): built-in LG TV plugin
 - [`config/lircd/ca540.lircd.conf`](config/lircd/ca540.lircd.conf): example IR commands
-- [`config/systemd/retrohifi.service`](config/systemd/retrohifi.service): example `systemd` service
+- [`config/systemd/tv-to-lirc-bridge.service`](config/systemd/tv-to-lirc-bridge.service): example `systemd` service
 - [`.env.example`](.env.example): config template
 
 ## Quick setup
@@ -90,8 +92,8 @@ If you use a different amplifier, replace the example config and set `LIRC_REMOT
 ### 4. Install the app
 
 ```bash
-git clone <your-repo-url> /opt/lg-tv-lircd-bridge
-cd /opt/lg-tv-lircd-bridge
+git clone <your-repo-url> /opt/tv-to-lirc-bridge
+cd /opt/tv-to-lirc-bridge
 npm install
 cp .env.example .env
 mkdir -p .data
@@ -101,17 +103,18 @@ mkdir -p .data
 
 Required values:
 
-- `LG_TV_URL`
+- `TV_PLUGIN`
 - `LIRC_REMOTE_NAME`
 
 Available values:
 
-- `LG_TV_URL`: LG TV secure WebSocket URL, for example `wss://192.168.1.20:3001`
+- `TV_PLUGIN`: TV plugin to load, default `lg`. You can also point it to a local plugin file path.
+- `LG_TV_URL`: required by the built-in `lg` plugin, for example `wss://192.168.1.20:3001`
 - `LIRC_REMOTE_NAME`: remote name from your LIRC config
 - `MAX_EVENTS_PER_SEC`: flood protection threshold, default `15`
 - `FLOOD_WINDOW_MS`: flood protection window, default `1000`
 - `FLOOD_COOLDOWN_MS`: flood protection cooldown, default `2000`
-- `APP_DATA_DIR`: directory for the LG pairing key, default `.data`
+- `APP_DATA_DIR`: directory for plugin data such as pairing keys, default `.data`
 
 Simplest choice:
 
@@ -127,47 +130,88 @@ npm start
 
 The first run should show an authorization prompt on the TV.
 
+## TV plugins
+
+The IR side of the project is now separated from the TV side.
+
+The core app only reacts to normalized TV events such as:
+
+- `connected`
+- `disconnected`
+- `mute`
+- `volume`
+- `prompt`
+- `error`
+
+The built-in plugin is:
+
+- `lg`
+
+If you want to support another TV, set `TV_PLUGIN` to a local file path and export a factory function that returns an `EventEmitter` with a `start()` method.
+
+Your plugin should emit `tv-event` events shaped like these examples:
+
+```js
+{ type: 'connected' }
+{ type: 'disconnected' }
+{ type: 'mute', muted: true }
+{ type: 'volume', direction: 'up' }
+{ type: 'volume', direction: 'down' }
+{ type: 'prompt', message: 'Authorize the app on the TV' }
+{ type: 'error', message: 'TV connection error', error }
+```
+
+Plugin factory signature:
+
+```js
+module.exports = function createPlugin({ appDataDir, env }) {
+  return plugin;
+};
+```
+
+This lets you keep the IR logic unchanged and swap only the TV integration.
+
 ## Run as a service
 
 The repository includes an example service:
 
-- [`config/systemd/retrohifi.service`](config/systemd/retrohifi.service)
+- [`config/systemd/tv-to-lirc-bridge.service`](config/systemd/tv-to-lirc-bridge.service)
 
 Recommended deployment:
 
-- project directory: `/opt/lg-tv-lircd-bridge`
+- project directory: `/opt/tv-to-lirc-bridge`
 - service user: `pi`
 - app data directory: `.data`
 
 Setup:
 
 ```bash
-sudo chown -R pi:pi /opt/lg-tv-lircd-bridge
-sudo cp config/systemd/retrohifi.service /etc/systemd/system/retrohifi.service
+sudo chown -R pi:pi /opt/tv-to-lirc-bridge
+sudo cp config/systemd/tv-to-lirc-bridge.service /etc/systemd/system/tv-to-lirc-bridge.service
 sudo systemctl daemon-reload
-sudo systemctl enable retrohifi.service
-sudo systemctl start retrohifi.service
+sudo systemctl enable tv-to-lirc-bridge.service
+sudo systemctl start tv-to-lirc-bridge.service
 ```
 
 With the default configuration:
 
-- `WorkingDirectory=/opt/lg-tv-lircd-bridge`
-- `ExecStart=/usr/bin/node /opt/lg-tv-lircd-bridge/src/index.js`
+- `WorkingDirectory=/opt/tv-to-lirc-bridge`
+- `ExecStart=/usr/bin/node /opt/tv-to-lirc-bridge/src/index.js`
 - `User=pi`
 - `APP_DATA_DIR=.data`
 
-the LG pairing key will be stored in:
+plugin data will be stored in:
 
-- `/opt/lg-tv-lircd-bridge/.data`
+- `/opt/tv-to-lirc-bridge/.data`
 
 The service user must be able to write there.
 
 Useful commands:
 
 ```bash
-sudo systemctl status retrohifi.service
-sudo journalctl -u retrohifi.service -f
-sudo systemctl restart retrohifi.service
+sudo systemctl status tv-to-lirc-bridge.service
+sudo journalctl -u tv-to-lirc-bridge.service -f
+sudo systemctl restart tv-to-lirc-bridge.service
 ```
 
 ## Troubleshooting

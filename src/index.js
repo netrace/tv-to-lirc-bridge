@@ -2,26 +2,12 @@
 
 const fs = require('fs');
 const path = require('path');
+const { EventEmitter } = require('events');
 
-function loadModule(candidates) {
-  for (const candidate of candidates) {
-    try {
-      return require(candidate);
-    } catch (error) {
-      if (error.code !== 'MODULE_NOT_FOUND') {
-        throw error;
-      }
-    }
-  }
-
-  throw new Error(`Unable to load one of these modules: ${candidates.join(', ')}`);
-}
-
-const lircNode = loadModule(['lirc_node', './lirc_node/lib/lirc_node.js']);
-const createLgTvClient = loadModule(['lgtv2', './lgtv2/index.js']);
+const lircNode = require('./lib/load-module')(['lirc_node', './lirc_node/lib/lirc_node.js']);
 
 const config = {
-  tvWebSocketUrl: process.env.LG_TV_URL,
+  tvPlugin: process.env.TV_PLUGIN || 'lg',
   lircRemoteName: process.env.LIRC_REMOTE_NAME,
   maxEventsPerSec: Number(process.env.MAX_EVENTS_PER_SEC || 15),
   floodWindowMs: Number(process.env.FLOOD_WINDOW_MS || 1000),
@@ -42,6 +28,14 @@ let muteStatus = null;
 let windowStart = Date.now();
 let eventCount = 0;
 let floodUntil = 0;
+
+function loadTvPlugin(pluginName) {
+  if (pluginName === 'lg') {
+    return require('./tv-plugins/lg');
+  }
+
+  return require(path.resolve(pluginName));
+}
 
 function sendIrCommand(commandName) {
   lircNode.irsend.send_once(config.lircRemoteName, commandName, () => {
@@ -83,81 +77,75 @@ function syncMuteState(nextMuteStatus) {
   muteStatus = nextMuteStatus;
 }
 
-function syncVolumeChange(cause) {
-  if (cause === 'volumeUp') {
-    sendIrCommand(COMMANDS.volumeUp);
-  }
-
-  if (cause === 'volumeDown') {
-    sendIrCommand(COMMANDS.volumeDown);
-  }
-}
-
-function handleVolumeUpdate(volumeStatus) {
+function handleVolumeStep(direction) {
   if (!isVolumeEventAllowed()) {
     return;
   }
 
-  syncMuteState(volumeStatus.muteStatus);
-  syncVolumeChange(volumeStatus.cause);
+  if (direction === 'up') {
+    sendIrCommand(COMMANDS.volumeUp);
+  }
 
-  console.log('Volume status changed', volumeStatus);
+  if (direction === 'down') {
+    sendIrCommand(COMMANDS.volumeDown);
+  }
+}
+
+function handleTvEvent(event) {
+  switch (event.type) {
+    case 'connected':
+      console.log(`Connected to TV via ${config.tvPlugin} plugin`);
+      sendIrCommand(COMMANDS.ampOn);
+      break;
+    case 'disconnected':
+      console.log('TV connection closed');
+      sendIrCommand(COMMANDS.ampOff);
+      break;
+    case 'prompt':
+      console.log(event.message || 'Please authorize the TV plugin');
+      break;
+    case 'error':
+      console.error(event.message || 'TV plugin error', event.error);
+      sendIrCommand(COMMANDS.ampOff);
+      break;
+    case 'mute':
+      syncMuteState(event.muted);
+      break;
+    case 'volume':
+      handleVolumeStep(event.direction);
+      break;
+    case 'log':
+      console.log(event.message);
+      break;
+    default:
+      console.warn('Unknown TV event', event);
+  }
+}
+
+function attachPlugin(plugin) {
+  if (!(plugin instanceof EventEmitter)) {
+    throw new Error('TV plugin must return an EventEmitter');
+  }
+
+  plugin.on('tv-event', handleTvEvent);
 }
 
 function main() {
-  if (!config.tvWebSocketUrl) {
-    throw new Error('Missing required environment variable: LG_TV_URL');
-  }
-
   if (!config.lircRemoteName) {
     throw new Error('Missing required environment variable: LIRC_REMOTE_NAME');
   }
 
+  fs.mkdirSync(config.appDataDir, { recursive: true });
   lircNode.init();
 
-  fs.mkdirSync(config.appDataDir, { recursive: true });
-
-  const lgtv = createLgTvClient({
-    url: config.tvWebSocketUrl,
-    keyFile: path.join(config.appDataDir, 'lgtv2-client-key'),
+  const createPlugin = loadTvPlugin(config.tvPlugin);
+  const plugin = createPlugin({
+    appDataDir: config.appDataDir,
+    env: process.env,
   });
 
-  lgtv.on('error', (error) => {
-    console.error('LG TV connection error', error);
-    sendIrCommand(COMMANDS.ampOff);
-  });
-
-  lgtv.on('connecting', () => {
-    console.log('Connecting to LG TV');
-  });
-
-  lgtv.on('connect', () => {
-    console.log('Connected to LG TV');
-    sendIrCommand(COMMANDS.ampOn);
-
-    lgtv.subscribe('ssap://audio/getVolume', (error, response) => {
-      if (error) {
-        console.error('Unable to read LG TV volume state', error);
-        return;
-      }
-
-      if (!response || !response.volumeStatus) {
-        console.warn('Unexpected volume payload', response);
-        return;
-      }
-
-      handleVolumeUpdate(response.volumeStatus);
-    });
-  });
-
-  lgtv.on('prompt', () => {
-    console.log('Please authorize the app on the LG TV screen');
-  });
-
-  lgtv.on('close', () => {
-    console.log('LG TV connection closed');
-    sendIrCommand(COMMANDS.ampOff);
-  });
+  attachPlugin(plugin);
+  plugin.start();
 }
 
 main();
